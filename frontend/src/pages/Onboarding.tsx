@@ -22,7 +22,7 @@ interface Props {
   ga4: Array<{ id: string; displayName: string; propertyName: string; accountDisplayName: string | null; isSelected: boolean; syncStatus: string; lastSyncedAt: string | null; accountEmail: string | null }>;
   admobAccounts: Array<{ id: string; publisherId: string; currencyCode: string | null; isSelected: boolean; syncStatus: string; lastSyncedAt: string | null; accountEmail: string | null }>;
   admobApps: Array<{ id: string; displayName: string | null; appId: string; platform: string | null; storeId: string | null }>;
-  playApps: Array<{ id: string; displayName: string | null; packageName: string; isSelected: boolean; syncStatus: string }>;
+  playApps: Array<{ id: string; displayName: string | null; packageName: string; isSelected: boolean; syncStatus: string; lastSyncedAt: string | null }>;
 }
 
 export { connectGoogle };
@@ -72,7 +72,7 @@ export function PropertySelector() {
       </Card>
       <Card title="Google Play apps" subtitle="Requires the Play service account (see Integrations)" source="Play Reporting API">
         {d.playApps.length ? (
-          <ul className="divide-y divide-line">{d.playApps.map((a) => row(a.id, a.displayName ?? a.packageName, a.packageName, a.isSelected, 'play', a.id, a.syncStatus, null))}</ul>
+          <ul className="divide-y divide-line">{d.playApps.map((a) => row(a.id, a.displayName ?? a.packageName, a.packageName, a.isSelected, 'play', a.id, a.syncStatus, a.lastSyncedAt))}</ul>
         ) : (
           <Empty title="No Play apps yet">
             Add the service account under <Link className="text-accent underline" to="/integrations">Integrations</Link> and grant it access in Play Console.

@@ -111,3 +111,17 @@ describe('Vercel Web Analytics', () => {
     expect(u.body.data.vercelProjectId).toBeNull();
   });
 });
+
+describe('breakdown rows', () => {
+  it('merges rows that map to the same key instead of failing the upsert', async () => {
+    const { mergeBreakdownRows } = await import('../src/services/google/searchConsole.js');
+    const base = { source: 'ga4', propertyId: '7792e615-f4b6-4d6a-b944-8f2c788bf959', metricDate: '2026-11-21', dimension: 'page', dimensionValue: '(not set)', retrievedAt: new Date() };
+    const out = mergeBreakdownRows([
+      { ...base, activeUsers: 7, sessions: 14, keyEvents: 0 },
+      { ...base, activeUsers: 1, sessions: 1, keyEvents: null },
+      { ...base, dimensionValue: '/home', activeUsers: 2, sessions: 3, keyEvents: 1 },
+    ]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ activeUsers: 8, sessions: 15, keyEvents: 0 });
+  });
+});

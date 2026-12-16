@@ -264,7 +264,36 @@ export async function syncSearchConsoleProperty(
   return { days: totals.rows.length, keywords: kw.rows.length, pages: pg.rows.length, breakdownRows, sitemaps, lastDataDate };
 }
 
-export async function upsertBreakdown(rows: Array<typeof countryDailyMetrics.$inferInsert>) {
+type BreakdownRow = typeof countryDailyMetrics.$inferInsert;
+const SUMMED = ['clicks', 'impressions', 'activeUsers', 'newUsers', 'sessions', 'engagedSessions', 'screenPageViews', 'keyEvents'] as const;
+
+/**
+ * Rows that map to the same key (e.g. GA4 returns both "" and "(not set)" page paths, which are stored
+ * as "(not set)") are merged first: Postgres rejects an upsert that touches the same row twice.
+ */
+export function mergeBreakdownRows(rows: BreakdownRow[]): BreakdownRow[] {
+  const out = new Map<string, BreakdownRow>();
+  for (const r of rows) {
+    const key = [r.source, r.propertyId, r.metricDate, r.dimension, r.dimensionValue].join('\u0000');
+    const prev = out.get(key);
+    if (!prev) {
+      out.set(key, { ...r });
+      continue;
+    }
+    const m = prev as Record<string, unknown>;
+    for (const k of SUMMED) {
+      const a = m[k] as number | null | undefined;
+      const b = (r as Record<string, unknown>)[k] as number | null | undefined;
+      if (a != null || b != null) m[k] = (a ?? 0) + (b ?? 0);
+    }
+    // ratio metrics cannot be summed; recompute CTR, keep the impression-weighted position
+    if (prev.clicks != null && prev.impressions) prev.ctr = prev.clicks / prev.impressions;
+  }
+  return [...out.values()];
+}
+
+export async function upsertBreakdown(rows: BreakdownRow[]) {
+  rows = mergeBreakdownRows(rows);
   if (!rows.length) return;
   await db
     .insert(countryDailyMetrics)
