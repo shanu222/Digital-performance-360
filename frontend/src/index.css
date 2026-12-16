@@ -151,6 +151,51 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .recharts-surface:focus { outline: none; }
+/* ---------------- start screen (StartGate) ---------------- */
+.sg-root {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+}
+.sg-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 70% 60% at 70% 50%, #000 20%, transparent 75%);
+}
+.sg-orbit { width: 100%; height: auto; overflow: visible; }
+.sg-label { font: 600 11px var(--font-sans); }
+.sg-core-text { font: 800 13px var(--font-sans); letter-spacing: 0.02em; }
+.sg-sweep { transform-origin: 0 0; animation: sg-rotate 2.4s linear infinite; }
+.sg-sweep-slow { animation-duration: 9s; opacity: 0.55; }
+.sg-core-pulse { transform-origin: 0 0; animation: sg-pulse 1.6s ease-in-out infinite; }
+.sg-ping { transform-box: fill-box; transform-origin: center; animation: sg-ping 1.8s ease-out infinite; }
+.sg-link { stroke-dasharray: 4 5; animation: sg-flow 0.9s linear infinite; }
+.sg-node circle, .sg-node line { transition: all 0.4s ease; }
+.sg-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 3.25rem;
+  padding: 0 1.6rem;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 15px;
+  color: #04121c;
+  background: var(--cyan);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cyan) 60%, transparent), 0 12px 40px -10px color-mix(in srgb, var(--cyan) 70%, transparent);
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+.sg-start:hover { transform: translateY(-1px); box-shadow: 0 0 0 4px color-mix(in srgb, var(--cyan) 25%, transparent), 0 16px 48px -10px color-mix(in srgb, var(--cyan) 80%, transparent); }
+.sg-start:active { transform: translateY(0); }
+@keyframes sg-rotate { to { transform: rotate(360deg); } }
+@keyframes sg-pulse { 0%, 100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.18); opacity: 1; } }
+@keyframes sg-ping { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes sg-flow { to { stroke-dashoffset: -18; } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -22,7 +22,7 @@ export type Job = typeof syncJobs.$inferSelect;
  */
 export async function enqueue(
   service: JobService,
-  opts: { targetId?: string; trigger?: 'scheduled' | 'manual' | 'backfill'; params?: Record<string, unknown>; runAfter?: Date } = {},
+  opts: { targetId?: string; trigger?: 'scheduled' | 'manual' | 'backfill' | 'catch_up'; params?: Record<string, unknown>; runAfter?: Date } = {},
 ): Promise<{ job: Job; created: boolean }> {
   const targetId = opts.targetId ?? '';
   const rows = await rawRows<{ id: string }>(sql`

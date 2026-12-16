@@ -12,7 +12,10 @@ function createDb(): Db {
   pool = new pg.Pool({
     connectionString: env.DATABASE_URL,
     max: Number(process.env.DATABASE_POOL_MAX ?? 10),
-    idleTimeoutMillis: 30_000,
+    // close idle connections quickly: open sockets count as activity and would keep Railway Serverless awake
+    idleTimeoutMillis: Number(process.env.IDLE_SLEEP_MINUTES ?? 0) > 0 ? 10_000 : 30_000,
+    // the database may itself be waking from sleep
+    connectionTimeoutMillis: 30_000,
     ssl: env.DATABASE_SSL || (isProd && /sslmode=require/.test(env.DATABASE_URL)) ? { rejectUnauthorized: false } : undefined,
   });
   return drizzle(pool, { schema });

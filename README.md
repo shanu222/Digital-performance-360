@@ -79,6 +79,20 @@ Tokens are AES-256-GCM encrypted like Google tokens. Websites are linked to Verc
 `<project>.vercel.app` name) when a token is added and on every discovery run; they can also be linked by hand in
 Setup status. Add one token per Vercel account if sites live in more than one account.
 
+## On-demand mode (no idle server cost)
+
+Railway Serverless sleeps a service after ~10 minutes without outbound traffic. To let it:
+
+1. API service variables: `RUN_SCHEDULER_IN_API=true` and `IDLE_SLEEP_MINUTES=8`.
+2. API service → Settings → **Serverless** on. Optionally on for Postgres too.
+3. Remove the separate worker service: it polls Postgres every 5 s and would keep everything awake.
+
+In this mode the background worker pauses after `IDLE_SLEEP_MINUTES` without dashboard requests (and no queued work),
+idle DB connections close after 10 s, and housekeeping skips while idle. Opening the dashboard shows a **Start control
+room** screen that wakes the API/DB (`GET /api/health/system`) and enters when ready. On every boot,
+`catchUpMissedRuns()` queues each scheduled sync whose last due time passed while asleep. Trade-off: scheduled syncs,
+alerts and the daily email run when the dashboard is next opened, not at their exact time.
+
 ## Data accuracy rules built into the code
 
 - **Search Console.** The worker queries with `dataState=all`. Days at or after Google's `firstIncompleteDate` are stored as `fresh` (preliminary) and labelled that way in the UI. They are fetched again on every run until they become final. Average position is impression-weighted. Keyword "rankings" are period averages, not exact daily ranks.

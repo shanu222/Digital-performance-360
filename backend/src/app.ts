@@ -8,6 +8,7 @@ import { ZodError } from 'zod';
 import { allowedOrigins, isProd } from './config/env.js';
 import { AppError } from './lib/http.js';
 import { errorMessage, logger } from './lib/logger.js';
+import { markActivity } from './services/sync/activity.js';
 import { health, auth, google, integrations, settings, sync, notificationsRouter } from './routes/core.js';
 import { overview, websitesRouter, seo, keywords, pages, indexing, sitemaps, analytics } from './routes/data.js';
 import { androidAppsRouter, playConsole, appHealth, admob, ai, reports } from './routes/apps.js';
@@ -49,6 +50,11 @@ export function createApp() {
   );
   app.use('/api', rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 
+  // any dashboard request counts as activity (wakes the paused worker in on-demand mode)
+  app.use('/api', (_req, _res, next) => {
+    markActivity();
+    next();
+  });
   app.use('/api/health', health);
   app.use('/api/docs', apiDocs);
   app.use('/api/auth', auth);

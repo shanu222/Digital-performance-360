@@ -8,6 +8,7 @@ import { Layout } from './components/Layout';
 import { Skeleton } from './components/ui';
 import Login from './pages/Login';
 import { ErrorBoundary, lazyPage } from './components/ErrorBoundary';
+import { StartGate } from './components/StartGate';
 
 const Overview = lazyPage(() => import('./pages/Overview'));
 const Onboarding = lazyPage(() => import('./pages/Onboarding'));
@@ -91,6 +92,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
+        <StartGate>
         <AuthProvider>
           <RangeProvider>
             <BrowserRouter>
@@ -101,6 +103,7 @@ createRoot(document.getElementById('root')!).render(
             </BrowserRouter>
           </RangeProvider>
         </AuthProvider>
+        </StartGate>
       </ToastProvider>
     </QueryClientProvider>
   </StrictMode>,

@@ -54,6 +54,8 @@ const schema = z.object({
   APP_TIMEZONE: z.string().default('UTC'),
   DEFAULT_CURRENCY: z.string().length(3).default('USD'),
   RUN_SCHEDULER_IN_API: bool,
+  /** >0 = on-demand mode: background work stops after this many idle minutes so Railway Serverless can sleep the service */
+  IDLE_SLEEP_MINUTES: z.coerce.number().min(0).max(120).default(0),
   LOG_LEVEL: z.string().default('info'),
 });
 

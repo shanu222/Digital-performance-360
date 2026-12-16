@@ -3,7 +3,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, pingDb } from '../db/client.js';
+import { db, pingDb, rawRows } from '../db/client.js';
 import {
   users,
   connectedServices,
@@ -38,6 +38,8 @@ import { sendEmail, emailConfigured } from '../services/email.js';
 import { aiConfigured, providerOverview, updateAiConfig, setProviderKey, testProvider, addProvider, addProviderSchema, removeProvider, listProviderModels, PROVIDER_ID } from '../services/aiProviders.js';
 import { ensureWebsitesForSelected } from '../services/google/searchConsole.js';
 import { linkEntities } from '../services/linking.js';
+import { bootedAt, sleepModeEnabled } from '../services/sync/activity.js';
+import { workerState, lastCatchUp } from '../services/sync/runner.js';
 import { addVercelAccount, listVercelAccounts, refreshVercelAccounts, removeVercelAccount, VercelError } from '../services/vercel.js';
 import { errorMessage, logger } from '../lib/logger.js';
 import { idParam } from './_shared.js';
@@ -48,6 +50,36 @@ health.get(
   h(async (_req, res) => {
     const dbOk = await pingDb();
     res.status(dbOk ? 200 : 503).json({ ok: dbOk, service: 'dp360-backend', db: dbOk ? 'up' : 'down', time: new Date().toISOString() });
+  }),
+);
+
+/**
+ * Public boot status for the Start screen: no secrets, only whether the server, database and
+ * background worker are up, and which missed syncs were queued after waking.
+ */
+health.get(
+  '/system',
+  h(async (_req, res) => {
+    const dbOk = await pingDb();
+    let pending = 0;
+    let runningJobs = 0;
+    if (dbOk) {
+      const [c] = await rawRows<{ pending: number; running: number }>(sql`select count(*) filter (where status = 'pending')::int pending, count(*) filter (where status = 'running')::int running from sync_jobs`);
+      pending = Number(c?.pending ?? 0);
+      runningJobs = Number(c?.running ?? 0);
+    }
+    res.status(dbOk ? 200 : 503).json({
+      ok: dbOk,
+      db: dbOk ? 'up' : 'down',
+      bootedAt: bootedAt.toISOString(),
+      uptimeSec: Math.round(process.uptime()),
+      sleepMode: sleepModeEnabled(),
+      idleMinutes: env.IDLE_SLEEP_MINUTES,
+      scheduler: env.RUN_SCHEDULER_IN_API,
+      worker: { ...workerState(), pending, runningJobs },
+      catchUp: lastCatchUp,
+      time: new Date().toISOString(),
+    });
   }),
 );
 
