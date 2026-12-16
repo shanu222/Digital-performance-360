@@ -239,6 +239,12 @@ export function StartGate({ children }: { children: ReactNode }) {
           </p>
 
           {phase === 'idle' && (
+            <p className="mt-4 text-xs text-muted">
+              A private dashboard by Resilience Technologies Labs for monitoring its own websites, Android apps, search, analytics and ad revenue. ·{' '}
+              <a className="underline hover:text-ink-2" href="/privacy">Privacy Policy</a> · <a className="underline hover:text-ink-2" href="/terms">Terms of Service</a>
+            </p>
+          )}
+          {phase === 'idle' && (
             <button type="button" onClick={() => void boot()} className="sg-start mt-7">
               <Power className="h-5 w-5" />
               Start control room

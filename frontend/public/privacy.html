@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy | Digital Performance 360</title>
+<meta name="robots" content="noindex">
+<style>
+:root{color-scheme:dark}body{margin:0;background:#080d18;color:#e9eef7;font:16px/1.65 Manrope,system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:760px;margin:0 auto;padding:48px 22px 72px}a{color:#22d3ee}h1{font-size:34px;line-height:1.2;margin:.2em 0 .1em}
+h2{font-size:19px;margin:2em 0 .4em}.brand{color:#22d3ee;font-weight:700;font-size:14px;text-decoration:none}.muted{color:#a8b4c8}
+li{margin:.3em 0}code{background:#151f36;padding:1px 5px;border-radius:4px;font-size:.9em}footer{margin-top:48px;border-top:1px solid rgba(148,163,184,.13);padding-top:16px;font-size:14px;color:#6f7d95}
+</style></head><body><main>
+<a class="brand" href="/">Digital Performance 360</a>
+<h1>Privacy Policy</h1>
+<p class="muted">Last updated: 16 December 2026</p>
+<p>Digital Performance 360 (“the app”) is a private dashboard operated by Resilience Technologies Labs (SMC-Private) Limited (“we”). It lets its administrator see the performance of their own websites and Android apps in one place. It is not offered to the public: only invited administrator accounts can sign in.</p>
+
+<h2>What the app accesses</h2>
+<p>When an administrator connects a Google account, the app requests <strong>read-only</strong> access to:</p>
+<ul>
+<li>Basic account identity (email address) to know which Google account is connected (<code>openid</code>, <code>userinfo.email</code>).</li>
+<li>Google Search Console data: search clicks, impressions, queries, pages, sitemaps and URL inspection results (<code>webmasters.readonly</code>).</li>
+<li>Google Analytics 4 data: users, sessions, engagement, traffic sources, countries and devices, plus property and data-stream details (<code>analytics.readonly</code>).</li>
+<li>Google AdMob data: apps, ad units and earnings reports (<code>admob.readonly</code>, <code>admob.report</code>).</li>
+<li>Google Play Developer Reporting data (app stability vitals) through a service account the administrator provides.</li>
+</ul>
+<p>The app never changes, deletes or publishes anything in these Google services. Where configured, it also reads aggregated visitor statistics from Vercel Web Analytics with an access token the administrator provides.</p>
+
+<h2>How the data is used</h2>
+<ul>
+<li>To show the administrator dashboards, comparisons, alerts and reports about their own websites and apps.</li>
+<li>To send the administrator email reports and alerts they have switched on.</li>
+<li>To generate optional AI summaries and recommendations: aggregated metrics (not Google account credentials) are sent to the AI provider configured by the administrator, such as OpenAI, Google Gemini, OpenRouter or Groq, only to produce those summaries for the administrator.</li>
+</ul>
+<p>We do not sell this data, do not use it for advertising, and do not share it with anyone except the service providers needed to run the app (listed below).</p>
+
+<h2>Google API Services User Data Policy</h2>
+<p>Digital Performance 360’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+<h2>Storage and security</h2>
+<ul>
+<li>Data is stored in a PostgreSQL database hosted on Railway. The web interface is hosted on Vercel. Email is sent through Resend.</li>
+<li>Google refresh and access tokens, service-account keys, Vercel tokens and AI keys are encrypted at rest (AES-256-GCM).</li>
+<li>Sign-in uses http-only session cookies; all traffic uses HTTPS.</li>
+</ul>
+
+<h2>Retention and deletion</h2>
+<ul>
+<li>Synced metrics are kept so the administrator can compare periods over time, until a property is removed or the administrator asks for deletion.</li>
+<li>Disconnecting a Google account in <em>Integrations</em> deletes its stored tokens. You can also revoke access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+<li>To delete all stored data, email us at the address below and we will delete it within 30 days.</li>
+</ul>
+
+<h2>Cookies</h2>
+<p>The app uses only an essential session cookie to keep the administrator signed in. It uses no advertising or tracking cookies.</p>
+
+<h2>Changes and contact</h2>
+<p>We will update this page if the app’s data use changes. Questions: <a href="mailto:shahnawaz@sustainablesolution360.com">shahnawaz@sustainablesolution360.com</a>.</p>
+<footer><a href="/">Home</a> · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a><br>
+Operated by Resilience Technologies Labs (SMC-Private) Limited, Islamabad, Pakistan · <a href="mailto:shahnawaz@sustainablesolution360.com">shahnawaz@sustainablesolution360.com</a></footer>
+</main></body></html>
