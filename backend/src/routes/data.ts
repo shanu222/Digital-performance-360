@@ -472,6 +472,7 @@ analytics.get(
       previous,
       change: comparable ? { visitors: pctChange(totals.visitors, previous.visitors), pageviews: pctChange(totals.pageviews, previous.pageviews) } : { visitors: null, pageviews: null },
       limited: okSites.some((s) => s.summary.limited),
+      unavailable: [...new Set(okSites.flatMap((s) => s.summary.unavailable ?? []))],
       retentionDays: okSites.map((s) => s.summary.retentionDays).find(Boolean),
       timeseries: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)),
       referrers: merge('referrers'),

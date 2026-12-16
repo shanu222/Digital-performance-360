@@ -27,6 +27,7 @@ function mockVercel(url: URL): { status: number; body: unknown } {
   if (p === '/v1/query/web-analytics/visits/aggregate') {
     const by = url.searchParams.get('by');
     if (by === 'day') return { status: 200, body: { data: [{ timestamp: '2026-12-15T00:00:00.000Z', visitors: 10, pageviews: 20 }] } };
+    if (by === 'utmSource') return { status: 403, body: { error: { code: 'forbidden', message: 'UTM dimensions require an Enterprise plan or the Web Analytics Plus add-on.' } } };
     if (by === 'referrerHostname') return { status: 200, body: { data: [{ referrerHostname: 'freearcadehub.com', visitors: 5, pageviews: 6 }, { referrerHostname: '', visitors: 3, pageviews: 3 }] } };
     return { status: 200, body: { data: [{ [by ?? 'x']: 'value', visitors: 1, pageviews: 2 }] } };
   }
@@ -87,6 +88,7 @@ describe('Vercel Web Analytics', () => {
     expect(one.status).toBe(200);
     expect(one.body.data.site).toMatchObject({ status: 'ok', totals: { visitors: 40, pageviews: 90 } });
     expect(one.body.data.site.referrers[1].value).toBe('(direct / none)');
+    expect(one.body.data.site.unavailable).toEqual(['utmSource']);
     const all = await agent.get('/api/analytics/vercel?preset=last7');
     expect(all.body.data.mode).toBe('all');
     const games = all.body.data.sites.find((s: { name: string }) => s.name === 'FreeArcadeHub');

@@ -29,6 +29,7 @@ interface VSummary {
   fetchedAt?: string;
   retentionDays?: number;
   limited?: boolean;
+  unavailable?: string[];
 }
 interface VResp {
   mode: 'single' | 'all';
@@ -127,7 +128,9 @@ export function VercelTraffic() {
               <BarList max={10} items={(s?.countries ?? []).map((c) => ({ key: c.value, label: c.value.length === 2 ? countryName(c.value) : c.value, value: c.visitors }))} valueLabel="visitors" />
             </Card>
             <Card title="Campaigns (UTM source)" subtitle="Links tagged ?utm_source=…">
-              {(s?.utmSources ?? []).length ? (
+              {s?.unavailable?.includes('utmSource') ? (
+                <p className="text-sm text-muted">UTM campaign breakdowns need Vercel's Web Analytics Plus add-on (Pro plan). Use the Google Analytics tab for campaigns: Reports → Traffic acquisition → session source.</p>
+              ) : (s?.utmSources ?? []).length ? (
                 <BarList max={10} items={(s?.utmSources ?? []).map((c) => ({ key: c.value, label: c.value, value: c.pageviews, sub: `${fmtCompact(c.visitors)} visitors` }))} valueLabel="views" />
               ) : (
                 <p className="text-sm text-muted">No tagged campaign visits in this period.</p>

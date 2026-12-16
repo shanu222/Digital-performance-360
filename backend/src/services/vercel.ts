@@ -172,6 +172,8 @@ export interface VercelSummary {
   retentionDays?: number;
   /** true when the period (or its comparison) was cut to the plan's history limit */
   limited?: boolean;
+  /** breakdowns the Vercel plan does not include (e.g. utmSource on Hobby) */
+  unavailable?: string[];
 }
 type Row = { value: string; visitors: number; pageviews: number };
 
@@ -211,10 +213,17 @@ export async function vercelSummary(websiteId: string, cur: Range, prev: Range, 
     return { status: 'ok', project: { id: w.vercelProjectId, name: w.vercelProjectName }, totals: { visitors: 0, pageviews: 0 }, change: { visitors: null, pageviews: null }, timeseries: [], pages: [], referrers: [], countries: [], devices: [], utmSources: [], retentionDays: keepDays, limited: true, fetchedAt: new Date().toISOString() };
   }
   const c = span(curC);
+  const unavailable: string[] = [];
+  /** Breakdowns are optional: a dimension the plan does not include (e.g. UTM on Hobby) must not fail the whole view. */
   const agg = (by: string, limit = 10) =>
-    vercelGet<{ data: Array<Record<string, string | number>> }>(token, '/v1/query/web-analytics/visits/aggregate', { ...base, ...c, by: [by], limit }).then((r) =>
-      (r.data ?? []).map((x) => ({ value: String(x[by] ?? '') || '(direct / none)', visitors: Number(x.visitors ?? 0), pageviews: Number(x.pageviews ?? 0) })),
-    );
+    vercelGet<{ data: Array<Record<string, string | number>> }>(token, '/v1/query/web-analytics/visits/aggregate', { ...base, ...c, by: [by], limit })
+      .then((r) => (r.data ?? []).map((x) => ({ value: String(x[by] ?? '') || '(direct / none)', visitors: Number(x.visitors ?? 0), pageviews: Number(x.pageviews ?? 0) })))
+      .catch((err) => {
+        if (err instanceof VercelError && RETENTION_RE.test(err.message)) throw err; // handled by the retry below
+        if (err instanceof VercelError && err.status === 401) throw err;
+        unavailable.push(by);
+        return [] as Row[];
+      });
   try {
     const [tot, prv, days, pages, referrers, countries, devices, utm] = await Promise.all([
       vercelGet<{ data: { visitors: number; pageviews: number } }>(token, '/v1/query/web-analytics/visits/count', { ...base, ...c }),
@@ -244,6 +253,7 @@ export async function vercelSummary(websiteId: string, cur: Range, prev: Range, 
       countries,
       devices,
       utmSources: utm.filter((u) => u.value !== '(direct / none)'),
+      unavailable,
       fetchedAt: new Date().toISOString(),
     };
     cache.set(key, { at: Date.now(), data });
