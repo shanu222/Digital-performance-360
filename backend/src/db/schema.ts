@@ -157,6 +157,22 @@ export const ga4Properties = pgTable('ga4_properties', {
   updatedAt: updatedAt(),
 });
 
+/** Vercel accounts/teams whose Web Analytics data is read with an access token (encrypted at rest). */
+export const vercelAccounts = pgTable('vercel_accounts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  label: text('label').notNull(),
+  tokenEncrypted: text('token_encrypted').notNull(),
+  /** username of the token owner (for display) */
+  ownerName: text('owner_name'),
+  status: text('status').notNull().default('connected'),
+  lastError: text('last_error'),
+  /** projects the token can see: [{ id, name, teamId, teamName, domains[] }] */
+  projects: jsonb('projects').$type<Array<{ id: string; name: string; teamId: string | null; teamName: string | null; domains: string[] }>>().notNull().default(sql`'[]'::jsonb`),
+  lastCheckedAt: ts('last_checked_at'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 export const websites = pgTable(
   'websites',
   {
@@ -167,6 +183,11 @@ export const websites = pgTable(
       onDelete: 'set null',
     }),
     ga4PropertyId: uuid('ga4_property_id').references(() => ga4Properties.id, { onDelete: 'set null' }),
+    /** Vercel Web Analytics: project in one of the connected Vercel accounts */
+    vercelAccountId: uuid('vercel_account_id').references(() => vercelAccounts.id, { onDelete: 'set null' }),
+    vercelProjectId: text('vercel_project_id'),
+    vercelTeamId: text('vercel_team_id'),
+    vercelProjectName: text('vercel_project_name'),
     isMonitored: boolean('is_monitored').notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

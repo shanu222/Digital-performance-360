@@ -3,7 +3,8 @@ import { Router, type Response } from 'express';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { websites, searchConsoleProperties, ga4Properties, sitemapRecords, urlInspections, aiInsights } from '../db/schema.js';
+import { websites, searchConsoleProperties, ga4Properties, sitemapRecords, urlInspections, aiInsights, androidApps, playConsoleApps, admobApps, vercelAccounts } from '../db/schema.js';
+import { vercelSummary, autoLinkVercel, type VercelSummary } from '../services/vercel.js';
 import { h, ok, parse, notFound, badRequest } from '../lib/http.js';
 import { requireAuth, csrfProtection } from '../middleware/auth.js';
 import { rangeFrom, idParam, uuid } from './_shared.js';
@@ -89,6 +90,7 @@ websitesRouter.post(
       await db.update(ga4Properties).set({ isSelected: true }).where(eq(ga4Properties.id, b.ga4PropertyId));
       await enqueue('ga4', { targetId: b.ga4PropertyId, trigger: 'manual' });
     }
+    await autoLinkVercel().catch(() => 0);
     ok(res, row, undefined, 201);
   }),
 );
@@ -108,6 +110,27 @@ websitesRouter.patch(
       await db.update(ga4Properties).set({ isSelected: true }).where(eq(ga4Properties.id, b.ga4PropertyId));
       await enqueue('ga4', { targetId: b.ga4PropertyId, trigger: 'manual' });
     }
+    ok(res, row);
+  }),
+);
+
+/** Link (or unlink with projectId null) a website to a Vercel project for Web Analytics. */
+websitesRouter.put(
+  '/:id/vercel',
+  h(async (req, res) => {
+    const { id } = parse(idParam, req.params);
+    const b = parse(z.object({ accountId: uuid.nullable(), projectId: z.string().min(1).max(100).nullable() }), req.body ?? {});
+    if (!b.accountId || !b.projectId) {
+      const [row] = await db.update(websites).set({ vercelAccountId: null, vercelProjectId: null, vercelTeamId: null, vercelProjectName: null, updatedAt: new Date() }).where(eq(websites.id, id)).returning();
+      if (!row) throw notFound('Website');
+      ok(res, row);
+      return;
+    }
+    const [acct] = await db.select().from(vercelAccounts).where(eq(vercelAccounts.id, b.accountId));
+    const p = acct?.projects.find((x) => x.id === b.projectId);
+    if (!acct || !p) throw notFound('Vercel project');
+    const [row] = await db.update(websites).set({ vercelAccountId: acct.id, vercelProjectId: p.id, vercelTeamId: p.teamId, vercelProjectName: p.name, updatedAt: new Date() }).where(eq(websites.id, id)).returning();
+    if (!row) throw notFound('Website');
     ok(res, row);
   }),
 );
@@ -406,6 +429,127 @@ analytics.get(
     ok(res, await ga4Realtime(s.gaIds[0]), { source: 'GA4 Realtime API (last 30 minutes)' });
   }),
 );
+
+/* ------------------------- Vercel Web Analytics ------------------------- */
+
+/** One website (websiteId) or every website linked to a Vercel project. */
+analytics.get(
+  '/vercel',
+  h(async (req, res) => {
+    const r = await rangeFrom(req);
+    if (req.query.websiteId) {
+      const id = parse(uuid, req.query.websiteId);
+      ok(res, { mode: 'single', site: await vercelSummary(id, r.current, r.previous) }, { range: r.current, previous: r.previous, source: 'Vercel Web Analytics API' });
+      return;
+    }
+    const linked = (await db.select().from(websites).orderBy(websites.name)).filter((w) => w.vercelProjectId);
+    const sites = await Promise.all(linked.map(async (w) => ({ id: w.id, name: w.name, domain: w.domain, summary: await vercelSummary(w.id, r.current, r.previous) })));
+    const okSites = sites.filter((s) => s.summary.status === 'ok');
+    const sum = (k: 'visitors' | 'pageviews', which: 'totals' | 'previous') => okSites.reduce((a, s) => a + (s.summary[which]?.[k] ?? 0), 0);
+    const byDate = new Map<string, { date: string; visitors: number; pageviews: number }>();
+    for (const s of okSites) for (const d of s.summary.timeseries ?? []) {
+      const x = byDate.get(d.date) ?? { date: d.date, visitors: 0, pageviews: 0 };
+      x.visitors += d.visitors;
+      x.pageviews += d.pageviews;
+      byDate.set(d.date, x);
+    }
+    const merge = (k: 'referrers' | 'countries' | 'devices' | 'utmSources') => {
+      const m = new Map<string, { value: string; visitors: number; pageviews: number }>();
+      for (const s of okSites) for (const row of s.summary[k] ?? []) {
+        const x = m.get(row.value) ?? { value: row.value, visitors: 0, pageviews: 0 };
+        x.visitors += row.visitors;
+        x.pageviews += row.pageviews;
+        m.set(row.value, x);
+      }
+      return [...m.values()].sort((a, b) => b.pageviews - a.pageviews);
+    };
+    const totals = { visitors: sum('visitors', 'totals'), pageviews: sum('pageviews', 'totals') };
+    const previous = { visitors: sum('visitors', 'previous'), pageviews: sum('pageviews', 'previous') };
+    const combined: VercelSummary = {
+      status: okSites.length ? 'ok' : 'error',
+      totals,
+      previous,
+      change: { visitors: pctChange(totals.visitors, previous.visitors), pageviews: pctChange(totals.pageviews, previous.pageviews) },
+      timeseries: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)),
+      referrers: merge('referrers'),
+      countries: merge('countries'),
+      devices: merge('devices'),
+      utmSources: merge('utmSources'),
+    };
+    ok(
+      res,
+      { mode: 'all', combined, sites: sites.map((s) => ({ id: s.id, name: s.name, domain: s.domain, status: s.summary.status, message: s.summary.message, project: s.summary.project, totals: s.summary.totals ?? null, change: s.summary.change ?? null })) },
+      { range: r.current, previous: r.previous, source: 'Vercel Web Analytics API' },
+    );
+  }),
+);
+
+/**
+ * Tracking coverage: for every website and app, is Google Analytics / Vercel Analytics
+ * connected and receiving data? Drives the "Setup status" view with step-by-step fixes.
+ */
+analytics.get(
+  '/coverage',
+  h(async (req, res) => {
+    const settings = await getSettings();
+    const today = todayIn(settings.general.timezone);
+    const last7 = { start: addDays(today, -7), end: addDays(today, -1) };
+    const gaAll = await db.select().from(ga4Properties);
+    const vAccounts = await db.select({ id: vercelAccounts.id, label: vercelAccounts.label, status: vercelAccounts.status, projects: vercelAccounts.projects }).from(vercelAccounts);
+    const gaState = (g: typeof gaAll[number] | undefined) => {
+      if (!g) return null;
+      const days = g.lastDataDate ? Math.round((Date.parse(today) - Date.parse(String(g.lastDataDate))) / 86_400_000) : null;
+      const status = g.lastError ? 'error' : !g.isSelected ? 'not_selected' : g.syncStatus === 'never' ? 'not_synced' : days == null ? 'no_data' : days > 3 ? 'stale' : 'ok';
+      return { id: g.id, name: g.displayName, propertyName: g.propertyName, status, lastDataDate: g.lastDataDate, lastSyncedAt: g.lastSyncedAt, lastError: g.lastError, daysSinceData: days };
+    };
+    const siteRows = await db.select().from(websites).orderBy(websites.name);
+    const sitesOut = await Promise.all(
+      siteRows.map(async (w) => {
+        const d = normalizeDomainLocal(w.domain);
+        const ga = gaState(gaAll.find((g) => g.id === w.ga4PropertyId));
+        // a GA4 property with a stream for this domain that is not linked yet
+        const gaCandidate = !ga ? gaAll.find((g) => g.webDomains.includes(d)) : undefined;
+        let vercel: { status: string; message?: string; project: string | null; pageviews7d: number | null; visitors7d: number | null; candidates?: string[] };
+        if (w.vercelProjectId) {
+          const v = await vercelSummary(w.id, last7, { start: addDays(last7.start, -7), end: addDays(last7.start, -1) });
+          vercel = { status: v.status === 'ok' ? ((v.totals?.pageviews ?? 0) > 0 ? 'ok' : 'no_data') : v.status, message: v.message, project: w.vercelProjectName, pageviews7d: v.totals?.pageviews ?? null, visitors7d: v.totals?.visitors ?? null };
+        } else {
+          const cands = vAccounts.flatMap((a) => a.projects.filter((p) => p.domains.includes(d) || `${p.name}.vercel.app` === d).map((p) => p.name));
+          vercel = { status: vAccounts.length ? 'not_linked' : 'no_account', project: null, pageviews7d: null, visitors7d: null, candidates: cands };
+        }
+        return { id: w.id, name: w.name, domain: w.domain, ga4: ga ?? { status: gaCandidate ? 'found_not_linked' : 'not_linked', candidate: gaCandidate ? { id: gaCandidate.id, name: gaCandidate.displayName } : null }, vercel };
+      }),
+    );
+    const linkedGa = new Set(siteRows.map((w) => w.ga4PropertyId).filter(Boolean));
+    const apps = await db
+      .select({ a: androidApps, pc: playConsoleApps, am: admobApps })
+      .from(androidApps)
+      .leftJoin(playConsoleApps, eq(playConsoleApps.id, androidApps.playConsoleAppId))
+      .leftJoin(admobApps, eq(admobApps.id, androidApps.admobAppId))
+      .orderBy(androidApps.name);
+    const appsOut = apps.map(({ a, pc, am }) => {
+      const ga = gaState(gaAll.find((g) => g.id === a.ga4PropertyId));
+      const gaCandidate = !ga ? gaAll.find((g) => g.androidPackages.includes(a.packageName)) : undefined;
+      if (a.ga4PropertyId) linkedGa.add(a.ga4PropertyId);
+      return {
+        id: a.id,
+        name: a.name,
+        packageName: a.packageName,
+        ga4: ga ?? { status: gaCandidate ? 'found_not_linked' : 'not_linked', candidate: gaCandidate ? { id: gaCandidate.id, name: gaCandidate.displayName } : null },
+        playConsole: pc ? { status: pc.lastError ? 'error' : pc.isSelected ? (pc.lastSyncedAt ? 'ok' : 'not_synced') : 'not_selected', lastError: pc.lastError } : { status: 'not_linked' },
+        admob: am ? { status: 'ok' } : { status: 'not_linked' },
+      };
+    });
+    // GA4 properties with web streams that are not attached to any website yet
+    const orphanGa = gaAll
+      .filter((g) => !linkedGa.has(g.id) && g.isAccessible && (g.webDomains.length || g.androidPackages.length))
+      .filter((g) => !siteRows.some((w) => g.webDomains.includes(normalizeDomainLocal(w.domain))))
+      .map((g) => ({ id: g.id, name: g.displayName, webDomains: g.webDomains, androidPackages: g.androidPackages, isSelected: g.isSelected }));
+    ok(res, { websites: sitesOut, apps: appsOut, unlinkedGa4: orphanGa, vercelAccounts: vAccounts.map((a) => ({ id: a.id, label: a.label, status: a.status, projects: a.projects.length })) });
+  }),
+);
+
+const normalizeDomainLocal = (d: string) => d.trim().toLowerCase().replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
 
 analytics.get(
   '/properties',

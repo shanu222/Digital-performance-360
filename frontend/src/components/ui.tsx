@@ -187,6 +187,10 @@ const STATUS: Record<string, { cls: string; icon: typeof Circle; label: string }
   not_connected: { cls: 'bg-surface-3 text-muted', icon: CloudOff, label: 'Not connected' },
   not_configured: { cls: 'bg-surface-3 text-muted', icon: CloudOff, label: 'Not configured' },
   no_data: { cls: 'bg-surface-3 text-muted', icon: Circle, label: 'No data' },
+  ok: { cls: 'bg-good-soft text-good', icon: CheckCircle2, label: 'Receiving data' },
+  not_enabled: { cls: 'bg-warn-soft text-warn', icon: AlertTriangle, label: 'Not enabled' },
+  invalid_token: { cls: 'bg-bad-soft text-bad', icon: XOctagon, label: 'Token invalid' },
+  no_access: { cls: 'bg-bad-soft text-bad', icon: XOctagon, label: 'No access' },
 };
 
 /** Status always carries an icon + text label, never colour alone. */

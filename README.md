@@ -68,6 +68,17 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # 
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))" # SESSION_SECRET
 ```
 
+## Vercel Web Analytics
+
+Traffic Analytics has three tabs: **Google Analytics** (GA4, synced daily), **Vercel Analytics** (read live from the
+[Vercel Web Analytics API](https://vercel.com/docs/analytics/web-analytics-api), cached 10 minutes) and **Setup status**
+(which websites/apps have GA4, Vercel or Firebase tracking, with step-by-step fixes).
+
+Connect Vercel in **Integrations → Vercel Web Analytics → Add Vercel token** (vercel.com → Account settings → Tokens).
+Tokens are AES-256-GCM encrypted like Google tokens. Websites are linked to Vercel projects by domain (or the
+`<project>.vercel.app` name) when a token is added and on every discovery run; they can also be linked by hand in
+Setup status. Add one token per Vercel account if sites live in more than one account.
+
 ## Data accuracy rules built into the code
 
 - **Search Console.** The worker queries with `dataState=all`. Days at or after Google's `firstIncompleteDate` are stored as `fresh` (preliminary) and labelled that way in the UI. They are fetched again on every run until they become final. Average position is impression-weighted. Keyword "rankings" are period averages, not exact daily ranks.

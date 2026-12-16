@@ -13,6 +13,7 @@ import { discoverAdmob, syncAdmobAccount } from '../google/admob.js';
 import { discoverPlayApps, syncPlayApp, playFreshness } from '../google/playReporting.js';
 import { evaluateAlerts, raiseNotification } from '../alerts.js';
 import { discoverGa4Streams, linkEntities } from '../linking.js';
+import { refreshVercelAccounts } from '../vercel.js';
 import { runDailyAnalysis } from '../ai.js';
 import { generateDailyReport, sendSummaryEmail } from '../reports/daily.js';
 import { enqueue, heartbeat, log, type Job } from './queue.js';
@@ -150,6 +151,8 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
         result.play_reporting = 'service account not configured';
       }
       result.linking = await linkEntities();
+      // Vercel projects can change too; re-read them and link new websites (never fails the job)
+      result.vercel = await refreshVercelAccounts().catch((err) => ({ error: String(err) }));
       return { status: errors.length ? 'partial' : 'success', result, error: errors.join(' | ') || undefined };
     }
 

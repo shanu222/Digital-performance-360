@@ -38,6 +38,7 @@ import { sendEmail, emailConfigured } from '../services/email.js';
 import { aiConfigured, providerOverview, updateAiConfig, setProviderKey, testProvider, addProvider, addProviderSchema, removeProvider, listProviderModels, PROVIDER_ID } from '../services/aiProviders.js';
 import { ensureWebsitesForSelected } from '../services/google/searchConsole.js';
 import { linkEntities } from '../services/linking.js';
+import { addVercelAccount, listVercelAccounts, refreshVercelAccounts, removeVercelAccount, VercelError } from '../services/vercel.js';
 import { errorMessage, logger } from '../lib/logger.js';
 import { idParam } from './_shared.js';
 
@@ -261,6 +262,36 @@ integrations.post(
   h(async (_req, res) => {
     const r = await enqueue('discovery', { trigger: 'manual' });
     ok(res, { job: r.job, created: r.created }, undefined, 202);
+  }),
+);
+
+/* ----------------------- Vercel Web Analytics ----------------------- */
+
+integrations.get('/vercel', h(async (_req, res) => ok(res, await listVercelAccounts())));
+
+integrations.post(
+  '/vercel',
+  requireRole('admin'),
+  h(async (req, res) => {
+    const b = parse(z.object({ label: z.string().trim().min(1).max(80), token: z.string().trim().min(10).max(400) }), req.body ?? {});
+    try {
+      ok(res, await addVercelAccount(b.label, b.token), undefined, 201);
+    } catch (err) {
+      if (err instanceof VercelError) throw new AppError(400, err.code, err.message);
+      throw err;
+    }
+  }),
+);
+
+integrations.post('/vercel/refresh', requireRole('admin'), h(async (_req, res) => ok(res, await refreshVercelAccounts())));
+
+integrations.delete(
+  '/vercel/:id',
+  requireRole('admin'),
+  h(async (req, res) => {
+    const { id } = parse(idParam, req.params);
+    await removeVercelAccount(id);
+    ok(res, { removed: true });
   }),
 );
 

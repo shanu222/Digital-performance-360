@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Radio } from 'lucide-react';
 import { api, apiRaw, qs } from '../lib/api';
@@ -6,6 +6,7 @@ import { useRanged, WebsitePicker } from '../lib/hooks';
 import { fmtCompact, fmtDuration, fmtNum, fmtRatio, fmtAgo } from '../lib/format';
 import { Card, Change, DataTable, Empty, ErrorBox, Kpi, Notice, PageHeader, Tabs } from '../components/ui';
 import { BarList, MetricTrend, ShareBar } from '../components/charts';
+import { SetupStatus, VercelTraffic } from './TrafficSources';
 
 interface Ga { activeUsersDailySum: number | null; newUsers: number | null; sessions: number | null; engagedSessions: number | null; engagementRate: number | null; avgEngagementTimeSec: number | null; screenPageViews: number | null; eventCount: number | null; keyEvents: number | null; totalRevenue: number | null; revenueCurrency: string | null }
 interface Bd { value: string; activeUsers: number | null; sessions: number | null; engagedSessions: number | null; engagementRate: number | null; keyEvents: number | null; screenPageViews: number | null; newUsers: number | null }
@@ -47,7 +48,34 @@ function Realtime({ websiteId }: { websiteId: string }) {
   );
 }
 
+type Source = 'google' | 'vercel' | 'setup';
+
 export default function Traffic() {
+  const [source, setSource] = useState<Source>(() => {
+    const v = new URLSearchParams(window.location.search).get('source');
+    return v === 'vercel' || v === 'setup' ? v : 'google';
+  });
+  const choose = (v: Source) => {
+    setSource(v);
+    const u = new URL(window.location.href);
+    if (v === 'google') u.searchParams.delete('source');
+    else u.searchParams.set('source', v);
+    window.history.replaceState(null, '', u);
+  };
+  const header = (
+    <>
+      <PageHeader eyebrow={source === 'vercel' ? 'Vercel Web Analytics' : source === 'setup' ? 'Tracking coverage' : 'Google Analytics 4'} title="Traffic Analytics" subtitle="Users, sessions, engagement, acquisition and geography from Google Analytics and Vercel." />
+      <div className="mb-5">
+        <Tabs value={source} onChange={choose} items={[{ value: 'google', label: 'Google Analytics' }, { value: 'vercel', label: 'Vercel Analytics' }, { value: 'setup', label: 'Setup status' }]} />
+      </div>
+    </>
+  );
+  if (source === 'vercel') return <div>{header}<VercelTraffic /></div>;
+  if (source === 'setup') return <div>{header}<SetupStatus /></div>;
+  return <GoogleTraffic header={header} />;
+}
+
+function GoogleTraffic({ header }: { header: ReactNode }) {
   const [websiteId, setWebsiteId] = useState('');
   const [countryMetric, setCountryMetric] = useState<'sessions' | 'activeUsers'>('sessions');
   const q = useRanged<Summary>('analytics', '/api/analytics/summary', { websiteId });
@@ -56,7 +84,11 @@ export default function Traffic() {
   const live = d?.live;
   return (
     <div>
-      <PageHeader eyebrow="Google Analytics 4" title="Traffic Analytics" subtitle="Users, sessions, engagement, acquisition and geography." actions={<WebsitePicker value={websiteId} onChange={setWebsiteId} require="ga4" />} />
+      {header}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-ink-2">Users, sessions and engagement from Google Analytics 4 (synced daily).</p>
+        <WebsitePicker value={websiteId} onChange={setWebsiteId} require="ga4" />
+      </div>
       {q.error && <ErrorBox error={q.error} retry={() => q.refetch()} />}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-8">
         <Kpi loading={q.isLoading} label="Active users" value={fmtCompact(live?.activeUsers ?? d?.current.activeUsersDailySum)} change={d?.change.activeUsers} hint={live ? 'deduplicated' : 'sum of daily'} accent="cyan" />

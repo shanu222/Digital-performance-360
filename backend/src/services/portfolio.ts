@@ -58,6 +58,7 @@ export async function websiteRows(cur: Range, prev: Range) {
         isMonitored: w.isMonitored,
         searchConsole: sc ? { id: sc.id, siteUrl: sc.siteUrl, status: state(sc), lastSyncedAt: sc.lastSyncedAt, lastError: sc.lastError } : null,
         ga4: ga ? { id: ga.id, name: ga.displayName, propertyName: ga.propertyName, status: state(ga), lastSyncedAt: ga.lastSyncedAt, lastError: ga.lastError } : null,
+        vercel: w.vercelProjectId ? { projectId: w.vercelProjectId, projectName: w.vercelProjectName, accountId: w.vercelAccountId } : null,
         lastSyncedAt: lastSync,
         clicks: c.clicks,
         impressions: c.impressions,

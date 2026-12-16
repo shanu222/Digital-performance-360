@@ -8,6 +8,7 @@ import { fmtAgo, fmtDate } from '../lib/format';
 import { Button, Card, DataTable, Field, Input, Modal, Notice, PageHeader, Select, StatusBadge, Skeleton } from '../components/ui';
 import { PropertySelector } from './Onboarding';
 import { GoogleAccountsCard, type GoogleAccount } from '../components/GoogleAccounts';
+import { VercelCard } from '../components/VercelAccounts';
 
 interface Svc { status: string; lastError?: string | null; lastCheckedAt?: string | null; lastSuccessAt?: string | null; serviceAccountEmail?: string | null; model?: string; provider?: string; scope?: string }
 interface Integrations {
@@ -97,6 +98,10 @@ export default function IntegrationsPage() {
             </div>
           );
         })}
+      </div>
+
+      <div className="mt-5">
+        <VercelCard />
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">

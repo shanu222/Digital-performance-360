@@ -16,6 +16,7 @@ export interface WebsiteRow {
   isMonitored: boolean;
   searchConsole: (Integ & { siteUrl: string }) | null;
   ga4: (Integ & { name: string; propertyName: string }) | null;
+  vercel: { projectId: string; projectName: string | null; accountId: string | null } | null;
   lastSyncedAt: string | null;
   clicks: number | null;
   impressions: number | null;
@@ -100,7 +101,7 @@ export function useAction<V, R = unknown>(fn: (v: V) => Promise<R>, opts: { succ
   });
 }
 
-export function WebsitePicker({ value, onChange, allowAll = true, require }: { value: string; onChange: (id: string) => void; allowAll?: boolean; require?: 'searchConsole' | 'ga4' }) {
+export function WebsitePicker({ value, onChange, allowAll = true, require }: { value: string; onChange: (id: string) => void; allowAll?: boolean; require?: 'searchConsole' | 'ga4' | 'vercel' }) {
   const q = useQuery({ queryKey: ['website-list'], queryFn: () => api<WebsiteRow[]>('/api/websites?preset=last7') });
   const list = (q.data ?? []).filter((w) => !require || w[require]);
   return (
