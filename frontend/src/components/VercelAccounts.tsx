@@ -51,8 +51,8 @@ export function VercelCard() {
         <div className="space-y-3">
           {accounts.map((a) => (
             <div key={a.id} className="flex flex-wrap items-start gap-3 rounded-xl border border-line p-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 font-semibold">{a.label}<StatusBadge status={a.status === 'connected' ? 'connected' : a.status} /></div>
+              <div className="min-w-0 flex-1 basis-56">
+                <div className="flex flex-wrap items-center gap-2 font-semibold">{a.label}<StatusBadge status={a.status === 'connected' ? 'connected' : a.status} /></div>
                 <div className="text-xs text-muted">
                   {a.ownerName ? `Owner ${a.ownerName} · ` : ''}{a.projects.length} projects · checked {fmtAgo(a.lastCheckedAt)}
                 </div>
