@@ -168,6 +168,10 @@ export interface VercelSummary {
   devices?: Row[];
   utmSources?: Row[];
   fetchedAt?: string;
+  /** days of history the Vercel plan allows, when limited */
+  retentionDays?: number;
+  /** true when the period (or its comparison) was cut to the plan's history limit */
+  limited?: boolean;
 }
 type Row = { value: string; visitors: number; pageviews: number };
 
@@ -177,7 +181,19 @@ const TTL = 10 * 60_000;
 /** Vercel treats `until` as exclusive at day granularity, so the end date is pushed to the next midnight (UTC). */
 const span = (r: Range) => ({ since: `${r.start}T00:00:00.000Z`, until: `${addDays(r.end, 1)}T00:00:00.000Z` });
 
-export async function vercelSummary(websiteId: string, cur: Range, prev: Range): Promise<VercelSummary> {
+/** Days of history each Vercel account may query (Hobby: 31). Learned from the API's own error message. */
+const retention = new Map<string, number>();
+const RETENTION_RE = /latest (\d+) days/i;
+
+/** Clamp a range to the account's retention window; null when the range lies entirely outside it. */
+function clampRange(r: Range, days: number | undefined): Range | null {
+  if (!days) return r;
+  const earliest = addDays(new Date().toISOString().slice(0, 10), -(days - 2)); // one day of safety margin
+  if (r.end < earliest) return null;
+  return { start: r.start < earliest ? earliest : r.start, end: r.end };
+}
+
+export async function vercelSummary(websiteId: string, cur: Range, prev: Range, retry = true): Promise<VercelSummary> {
   const [w] = await db.select().from(websites).where(eq(websites.id, websiteId));
   if (!w?.vercelProjectId || !w.vercelAccountId) return { status: 'error', message: 'This website is not linked to a Vercel project.' };
   const [a] = await db.select().from(vercelAccounts).where(eq(vercelAccounts.id, w.vercelAccountId));
@@ -188,7 +204,13 @@ export async function vercelSummary(websiteId: string, cur: Range, prev: Range):
 
   const token = decrypt(a.tokenEncrypted);
   const base = { projectId: w.vercelProjectId, teamId: w.vercelTeamId };
-  const c = span(cur);
+  const keepDays = retention.get(a.id);
+  const curC = clampRange(cur, keepDays);
+  const prevC = clampRange(prev, keepDays);
+  if (!curC) {
+    return { status: 'ok', project: { id: w.vercelProjectId, name: w.vercelProjectName }, totals: { visitors: 0, pageviews: 0 }, change: { visitors: null, pageviews: null }, timeseries: [], pages: [], referrers: [], countries: [], devices: [], utmSources: [], retentionDays: keepDays, limited: true, fetchedAt: new Date().toISOString() };
+  }
+  const c = span(curC);
   const agg = (by: string, limit = 10) =>
     vercelGet<{ data: Array<Record<string, string | number>> }>(token, '/v1/query/web-analytics/visits/aggregate', { ...base, ...c, by: [by], limit }).then((r) =>
       (r.data ?? []).map((x) => ({ value: String(x[by] ?? '') || '(direct / none)', visitors: Number(x.visitors ?? 0), pageviews: Number(x.pageviews ?? 0) })),
@@ -196,7 +218,7 @@ export async function vercelSummary(websiteId: string, cur: Range, prev: Range):
   try {
     const [tot, prv, days, pages, referrers, countries, devices, utm] = await Promise.all([
       vercelGet<{ data: { visitors: number; pageviews: number } }>(token, '/v1/query/web-analytics/visits/count', { ...base, ...c }),
-      vercelGet<{ data: { visitors: number; pageviews: number } }>(token, '/v1/query/web-analytics/visits/count', { ...base, ...span(prev) }),
+      prevC ? vercelGet<{ data: { visitors: number; pageviews: number } }>(token, '/v1/query/web-analytics/visits/count', { ...base, ...span(prevC) }) : Promise.resolve(null),
       vercelGet<{ data: Array<{ timestamp: string; visitors: number; pageviews: number }> }>(token, '/v1/query/web-analytics/visits/aggregate', { ...base, ...c, by: ['day'], limit: 100 }),
       agg('requestPath', 15),
       agg('referrerHostname', 10),
@@ -205,13 +227,17 @@ export async function vercelSummary(websiteId: string, cur: Range, prev: Range):
       agg('utmSource', 10),
     ]);
     const totals = { visitors: tot.data?.visitors ?? 0, pageviews: tot.data?.pageviews ?? 0 };
-    const previous = { visitors: prv.data?.visitors ?? 0, pageviews: prv.data?.pageviews ?? 0 };
+    // a previous period cut short by the plan's history limit is not comparable: report no change rather than a false one
+    const prevComparable = prv && prevC && prevC.start === prev.start;
+    const previous = prevComparable ? { visitors: prv.data?.visitors ?? 0, pageviews: prv.data?.pageviews ?? 0 } : undefined;
     const data: VercelSummary = {
       status: 'ok',
       project: { id: w.vercelProjectId, name: w.vercelProjectName },
       totals,
       previous,
-      change: { visitors: pctChange(totals.visitors, previous.visitors), pageviews: pctChange(totals.pageviews, previous.pageviews) },
+      change: previous ? { visitors: pctChange(totals.visitors, previous.visitors), pageviews: pctChange(totals.pageviews, previous.pageviews) } : { visitors: null, pageviews: null },
+      retentionDays: keepDays,
+      limited: curC.start !== cur.start || !prevComparable,
       timeseries: (days.data ?? []).map((d) => ({ date: d.timestamp.slice(0, 10), visitors: d.visitors ?? 0, pageviews: d.pageviews ?? 0 })),
       pages,
       referrers,
@@ -223,6 +249,11 @@ export async function vercelSummary(websiteId: string, cur: Range, prev: Range):
     cache.set(key, { at: Date.now(), data });
     return data;
   } catch (err) {
+    const m = err instanceof VercelError ? RETENTION_RE.exec(err.message) : null;
+    if (m && retry) {
+      retention.set(a.id, Number(m[1]));
+      return vercelSummary(websiteId, cur, prev, false);
+    }
     const s = vercelStatus(err);
     const data: VercelSummary = { status: s.status, message: s.message, project: { id: w.vercelProjectId, name: w.vercelProjectName } };
     cache.set(key, { at: Date.now() - TTL + 60_000, data }); // retry failures after a minute

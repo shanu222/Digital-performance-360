@@ -446,6 +446,7 @@ analytics.get(
     const sites = await Promise.all(linked.map(async (w) => ({ id: w.id, name: w.name, domain: w.domain, summary: await vercelSummary(w.id, r.current, r.previous) })));
     const okSites = sites.filter((s) => s.summary.status === 'ok');
     const sum = (k: 'visitors' | 'pageviews', which: 'totals' | 'previous') => okSites.reduce((a, s) => a + (s.summary[which]?.[k] ?? 0), 0);
+    const comparable = okSites.length > 0 && okSites.every((s) => s.summary.previous);
     const byDate = new Map<string, { date: string; visitors: number; pageviews: number }>();
     for (const s of okSites) for (const d of s.summary.timeseries ?? []) {
       const x = byDate.get(d.date) ?? { date: d.date, visitors: 0, pageviews: 0 };
@@ -469,7 +470,9 @@ analytics.get(
       status: okSites.length ? 'ok' : 'error',
       totals,
       previous,
-      change: { visitors: pctChange(totals.visitors, previous.visitors), pageviews: pctChange(totals.pageviews, previous.pageviews) },
+      change: comparable ? { visitors: pctChange(totals.visitors, previous.visitors), pageviews: pctChange(totals.pageviews, previous.pageviews) } : { visitors: null, pageviews: null },
+      limited: okSites.some((s) => s.summary.limited),
+      retentionDays: okSites.map((s) => s.summary.retentionDays).find(Boolean),
       timeseries: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)),
       referrers: merge('referrers'),
       countries: merge('countries'),

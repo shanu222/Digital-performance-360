@@ -27,6 +27,8 @@ interface VSummary {
   devices?: VRow[];
   utmSources?: VRow[];
   fetchedAt?: string;
+  retentionDays?: number;
+  limited?: boolean;
 }
 interface VResp {
   mode: 'single' | 'all';
@@ -67,6 +69,13 @@ export function VercelTraffic() {
       )}
       {!noneLinked && (
         <>
+          {s?.limited && (
+            <div className="mb-4">
+              <Notice>
+                Vercel's free (Hobby) plan keeps only the last {s.retentionDays ?? 31} days of analytics, so this view shows at most that much and no change versus the previous period. Pick “Last 7 days” to see comparisons.
+              </Notice>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Kpi loading={q.isLoading} label="Visitors" value={fmtCompact(s?.totals?.visitors)} change={s?.change?.visitors} accent="cyan" hint={d?.mode === 'all' ? 'summed across sites' : 'unique, per Vercel'} />
             <Kpi loading={q.isLoading} label="Page views" value={fmtCompact(s?.totals?.pageviews)} change={s?.change?.pageviews} accent="blue" />
@@ -92,7 +101,7 @@ export function VercelTraffic() {
                 onRowClick={(r) => setWebsiteId(r.id)}
                 columns={[
                   { key: 'n', header: 'Website', render: (r) => (<div><div className="font-semibold">{r.name}</div><div className="text-xs text-muted">{r.project?.name ? `Vercel: ${r.project.name}` : r.domain}</div></div>) },
-                  { key: 's', header: 'Status', render: (r) => <StatusBadge status={r.status === 'ok' ? 'ok' : r.status} /> },
+                  { key: 's', header: 'Status', render: (r) => <span title={r.message ?? ''}><StatusBadge status={r.status === 'ok' ? 'ok' : r.status} /></span> },
                   { key: 'v', header: 'Visitors', align: 'right', sortValue: (r) => r.totals?.visitors ?? -1, render: (r) => fmtNum(r.totals?.visitors) },
                   { key: 'p', header: 'Page views', align: 'right', sortValue: (r) => r.totals?.pageviews ?? -1, render: (r) => fmtNum(r.totals?.pageviews) },
                 ]}

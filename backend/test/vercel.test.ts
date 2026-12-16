@@ -18,6 +18,9 @@ function mockVercel(url: URL): { status: number; body: unknown } {
   if (p === '/v9/projects') return { status: 200, body: { projects: [{ id: 'prj_truss', name: 'trusslab' }, { id: 'prj_games', name: 'gameforge360' }] } };
   if (p === '/v9/projects/prj_truss/domains') return { status: 200, body: { domains: [{ name: 'trusslab.vercel.app' }] } };
   if (p === '/v9/projects/prj_games/domains') return { status: 200, body: { domains: [{ name: 'www.freearcadehub.com' }, { name: 'gameforge360.vercel.app' }] } };
+  const since = url.searchParams.get('since');
+  if (p.startsWith('/v1/query/web-analytics/') && since && Date.parse(since) < Date.now() - 31 * 86_400_000)
+    return { status: 400, body: { error: { code: 'bad_request', message: 'Invalid request: the hobby plan only grants access to the latest 31 days of data.' } } };
   if (p.startsWith('/v1/query/web-analytics/') && project === 'prj_games')
     return { status: 400, body: { error: { code: 'web_analytics_not_enabled', message: 'Web Analytics is not enabled for this project' } } };
   if (p === '/v1/query/web-analytics/visits/count') return { status: 200, body: { data: { visitors: 40, pageviews: 90 } } };
@@ -89,6 +92,16 @@ describe('Vercel Web Analytics', () => {
     const games = all.body.data.sites.find((s: { name: string }) => s.name === 'FreeArcadeHub');
     expect(games.status).toBe('not_enabled');
     expect(all.body.data.combined.totals.pageviews).toBe(90);
+  });
+
+  it('falls back to the plan history limit instead of failing (Hobby: 31 days)', async () => {
+    const [truss] = (await db.select().from(websites)).filter((s) => s.name === 'TrussLab');
+    const r = await agent.get(`/api/analytics/vercel?websiteId=${truss.id}&preset=last28`);
+    expect(r.body.data.site).toMatchObject({ status: 'ok', retentionDays: 31, limited: true, change: { visitors: null, pageviews: null } });
+    const all = await agent.get('/api/analytics/vercel?preset=last90');
+    const t = all.body.data.sites.find((x: { name: string }) => x.name === 'TrussLab');
+    expect(t.status).toBe('ok');
+    expect(all.body.data.combined.limited).toBe(true);
   });
 
   it('builds the setup-status coverage view', async () => {
